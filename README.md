@@ -125,10 +125,12 @@ Produces `package/version.dll`.
 - The very first boot spinner (before the engine has loaded the UMG layer) is
   drawn by the engine loader; the mod cannot reach it. Every loading screen after
   that is UMG and is centered.
-- In the inventory, a couple of corner panels (the ammo/health readout at the top
-  left and `CLOSE` at the bottom right) are drawn by a layer the mod does not
-  classify, so they stay on the monitor edges while the title, tabs and content
-  are centered.
+- Not covered yet: the save/load file list, the photo mode bars and some
+  inventory sub-page panels. They live in their own widget layers (file select,
+  photo mode overlays, nested pages) that the screen walk does not classify, so
+  they stay on the monitor edges while the main screens are centered. The
+  inventory's ammo/health readout (top left) and `CLOSE` (bottom right) are part
+  of that same group.
 - Tested on Steam build 19221447 at 5120x1440. Other builds are rejected on
   purpose instead of risking a bad hook.
 

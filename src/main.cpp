@@ -383,9 +383,9 @@ void DumpTree(UObject* hud) {
 // the HUD, so edge-anchored panels land on the edges of the centred box while
 // stretched backgrounds keep covering the whole screen.
 bool IsMenuClass(const std::string& cls) {
-    static const char* kTokens[] = {"Pause",  "Map",     "Journal", "Inventory", "Craft",
-                                    "Skill",  "Shop",    "Store",   "Menu",      "Collectible",
-                                    "Photo",  "Loading"};
+    static const char* kTokens[] = {"Pause", "Map",   "Journal", "Inventory", "Craft", "Skill",
+                                    "Shop",  "Store", "Menu",    "Collectible", "Photo", "Loading",
+                                    "Save",  "Load",  "File"};
     for (auto token : kTokens)
         if (cls.find(token) != std::string::npos) return true;
     return false;
@@ -600,9 +600,12 @@ void BuildScreen(UObject* tree, UObject* root, const std::string& cls) {
     state.root = root;
     state.cls = cls;
     state.targets.clear();
+    // Only options-style screens are constrained as a whole. Elsewhere (map,
+    // inventory) the stretched bars are legends and objective panels whose own
+    // layout must stay untouched: constraining them overlapped their contents.
     UObject* zone = FindSafeZone(root, 0);
     if (zone) LogOnce("menu: safe zone constrained for " + cls);
-    CollectScreen(root, true, true, 0, 0, state.targets);
+    CollectScreen(root, true, zone != nullptr, 0, 0, state.targets);
     state.built = true;
     // A page can be created the moment it is opened (inventory, journal), so the
     // target list is refreshed often enough to catch it within a couple of
