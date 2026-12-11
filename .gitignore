@@ -1,0 +1,8 @@
+package/
+shots/
+*.log
+*.lib
+*.exp
+*.obj
+*.pdb
+*.ilk
