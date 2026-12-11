@@ -499,7 +499,23 @@ bool CanvasSpansWidth(UObject* widget, bool inherited) {
 bool IsConstrainedStretched(UObject* widget) {
     if (!IsLive(widget->cls)) return false;
     const std::string cls = Name(widget->cls);
-    return cls == "TextBlock" || cls == "HorizontalBox" || cls == "VerticalBox";
+    // Text and lists that span the screen (a save/load title, the file list, an
+    // options breadcrumb) are the composition itself. Box containers are left
+    // alone: the map's legend is a full-width HorizontalBox and constraining it
+    // overlapped its entries with the objective panel.
+    return cls == "TextBlock" || cls == "ScrollBox" || cls == "ScaleBox";
+}
+
+// A nested page (save/load list, photo mode bars, inventory sub-pages) is a user
+// widget inside another screen's tree that still fills the screen. Its own slot
+// is what tells it apart from a panel, a card or a tab bar.
+bool WidgetSpansScreen(UObject* widget) {
+    auto slot = PropObject(widget, "Slot");
+    if (!slot) return true; // tree root: it inherits its parent's space
+    if (Name(slot->cls) != "CanvasPanelSlot") return false;
+    CanvasLayout layout{};
+    if (!ReadLayout(slot, layout)) return false;
+    return layout.minX <= 0.001f && layout.maxX >= 0.999f;
 }
 
 void CollectScreen(UObject* widget, bool screenSpace, bool constrainStretched, int depth, int userDepth,
@@ -516,7 +532,8 @@ void CollectScreen(UObject* widget, bool screenSpace, bool constrainStretched, i
         // Only the screen's own page (map, inventory, journal, ...) is entered:
         // deeper user widgets are panels inside that page and keep their local
         // layout (a controller diagram, a marker card, a tooltip).
-        if (userDepth >= 1 || !IsMenuClass(Name(widget->cls))) return;
+        if (!IsMenuClass(Name(widget->cls))) return;
+        if (userDepth >= 1 && (userDepth >= 3 || !WidgetSpansScreen(widget))) return;
         auto tree = PropObject(widget, "WidgetTree");
         auto root = tree ? PropObject(tree, "RootWidget") : nullptr;
         if (root && root != widget)
@@ -600,12 +617,13 @@ void BuildScreen(UObject* tree, UObject* root, const std::string& cls) {
     state.root = root;
     state.cls = cls;
     state.targets.clear();
-    // Only options-style screens are constrained as a whole. Elsewhere (map,
-    // inventory) the stretched bars are legends and objective panels whose own
-    // layout must stay untouched: constraining them overlapped their contents.
+    // Options-style screens lay everything out inside one SafeZone widget, so
+    // the zone is constrained as a whole. The rest only gets their stretched
+    // text and lists constrained (see IsConstrainedStretched).
     UObject* zone = FindSafeZone(root, 0);
     if (zone) LogOnce("menu: safe zone constrained for " + cls);
-    CollectScreen(root, true, zone != nullptr, 0, 0, state.targets);
+    CollectScreen(root, true, true, 0, 0, state.targets);
+    if (g_cfg.discover) Log("menu: built %s targets=%zu", cls.c_str(), state.targets.size());
     state.built = true;
     // A page can be created the moment it is opened (inventory, journal), so the
     // target list is refreshed often enough to catch it within a couple of
