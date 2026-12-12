@@ -87,6 +87,10 @@ Menus (with `Menus=1`):
   stretched across the screen are constrained to the box width.
 - Backgrounds and the map itself stay full screen; only the UI that was pinned to
   the edges moves. Marker info panels and the map keep their position.
+- The inventory tabs (`EQUIPO`, `SUMINISTROS`, `MATERIALES`, `ELABORACIÓN`)
+  are composition built from boxes, not from screen-anchored canvases, so the
+  page frame itself becomes the box: the tabs, the title and the grid sit
+  inside it and the paper background stays full screen.
 - Internal panels (a marker card, a tooltip, the controller diagram in Options)
   are not entered: their layout is local and moving their anchors would break it.
 
@@ -125,10 +129,10 @@ Produces `package/version.dll`.
 - The very first boot spinner (before the engine has loaded the UMG layer) is
   drawn by the engine loader; the mod cannot reach it. Every loading screen after
   that is UMG and is centered.
-- Not covered yet: the collection/challenges pages opened from inside the
-  inventory ("To discover", materials) and the HUD readouts that sit outside the
-  inventory widget (ammo/health at the top left). Those layers are not part of
-  the screens the mod classifies, so they keep their original positions.
+- Not covered yet: the ammo/health/condition readout that lives in its own
+  widget at the top left (`UI_Inventory_BikeInfo_C`) and the DLC challenges
+  board. They are built from boxes, not from anchored canvases, so moving their
+  anchors does not move them; they keep their original positions.
 - Tested on Steam build 19221447 at 5120x1440. Other builds are rejected on
   purpose instead of risking a bad hook.
 
