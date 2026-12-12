@@ -16,7 +16,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
-#include <set>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -69,9 +68,6 @@ std::unordered_map<UObject*, CanvasLayout> g_applied;
 std::unordered_map<UObject*, CanvasLayout> g_original;
 // Menu trees already dumped, so Discover logs each screen once.
 std::unordered_map<UObject*, bool> g_dumpedTrees;
-// HUD box margin of the current tick, for the pages that are slid instead of
-// anchored (see TranslateWidget).
-double g_margin = 0.25;
 
 double Now() { return static_cast<double>(GetTickCount64()) / 1000.0; }
 
@@ -387,9 +383,9 @@ void DumpTree(UObject* hud) {
 // the HUD, so edge-anchored panels land on the edges of the centred box while
 // stretched backgrounds keep covering the whole screen.
 bool IsMenuClass(const std::string& cls) {
-    static const char* kTokens[] = {"Pause", "Map",     "Journal", "Inventory", "Craft",  "Skill",
-                                    "Shop",  "Store",   "Menu",    "Collect",   "Photo",  "Loading",
-                                    "Save",  "Load",    "File",    "Survival",  "Recipe", "Challenge"};
+    static const char* kTokens[] = {"Pause", "Map",   "Journal", "Inventory", "Craft", "Skill",
+                                    "Shop",  "Store", "Menu",    "Collectible", "Photo", "Loading",
+                                    "Save",  "Load",  "File"};
     for (auto token : kTokens)
         if (cls.find(token) != std::string::npos) return true;
     return false;
@@ -510,12 +506,6 @@ bool IsConstrainedStretched(UObject* widget) {
     return cls == "TextBlock" || cls == "ScrollBox" || cls == "ScaleBox";
 }
 
-// Pages whose layout is a full-screen container of boxes (inventory tabs, the
-// challenges board): their pieces have no anchors to move, so they are slid.
-bool PageIsBoxLayout(const std::string& cls) {
-    return cls.find("InventoryPage") != std::string::npos || cls.find("Challenges") != std::string::npos;
-}
-
 // A nested page (save/load list, photo mode bars, inventory sub-pages) is a user
 // widget inside another screen's tree that still fills the screen. Its own slot
 // is what tells it apart from a panel, a card or a tab bar.
@@ -532,7 +522,6 @@ void CollectScreen(UObject* widget, bool screenSpace, bool constrainStretched, i
                    std::vector<UObject*>& out) {
     if (!IsLive(widget) || depth > 12) return;
     if (constrainStretched && IsLive(widget->cls) && Name(widget->cls) == "SafeZone") {
-        if (g_cfg.discover) LogOnce("menu: zone slot=" + std::string(SlotClassName(widget)));
         // The zone itself becomes the HUD box; everything inside keeps its
         // relative layout instead of being moved piece by piece.
         out.push_back(widget);
@@ -543,32 +532,12 @@ void CollectScreen(UObject* widget, bool screenSpace, bool constrainStretched, i
         // Only the screen's own page (map, inventory, journal, ...) is entered:
         // deeper user widgets are panels inside that page and keep their local
         // layout (a controller diagram, a marker card, a tooltip).
-        if (g_cfg.discover) {
-            auto slot = PropObject(widget, "Slot");
-            LogOnce("menu: nested " + Name(widget->cls) + " depth=" + std::to_string(userDepth) +
-                    " slot=" + (slot ? Name(slot->cls) : "none") +
-                    " menu=" + (IsMenuClass(Name(widget->cls)) ? "1" : "0") +
-                    " spans=" + (WidgetSpansScreen(widget) ? "1" : "0"));
-        }
         if (!IsMenuClass(Name(widget->cls))) return;
         if (userDepth >= 1 && (userDepth >= 3 || !WidgetSpansScreen(widget))) return;
-        if (g_cfg.discover && g_dumpedTrees.emplace(widget, true).second) DumpMenuTree(widget);
-        if (PageIsBoxLayout(Name(widget->cls))) {
-            ShiftWidget(widget, g_margin);
-            return;
-        }
         auto tree = PropObject(widget, "WidgetTree");
         auto root = tree ? PropObject(tree, "RootWidget") : nullptr;
-        if (root && root != widget) {
-            if (g_cfg.discover) {
-                const size_t before = out.size();
-                CollectScreen(root, screenSpace, constrainStretched, depth + 1, userDepth + 1, out);
-                LogOnce("menu: page " + Name(widget->cls) + " targets=" +
-                        std::to_string(out.size() - before));
-            } else {
-                CollectScreen(root, screenSpace, constrainStretched, depth + 1, userDepth + 1, out);
-            }
-        }
+        if (root && root != widget)
+            CollectScreen(root, screenSpace, constrainStretched, depth + 1, userDepth + 1, out);
         return;
     }
     bool canvas = IsLive(widget->cls) && Name(widget->cls) == "CanvasPanel";
@@ -663,7 +632,6 @@ void BuildScreen(UObject* tree, UObject* root, const std::string& cls) {
 }
 
 void TickMenus(double margin) {
-    g_margin = margin;
     const double now = Now();
     LARGE_INTEGER freq{}, start{};
     QueryPerformanceFrequency(&freq);
@@ -683,21 +651,15 @@ void TickMenus(double margin) {
                 lastClass = obj->cls;
                 lastMenu = ClassIsMenu(obj->cls);
             }
+            if (!lastMenu) return;
             if (!IsA(obj, widgetClass) || IsDefaultOrArchetype(obj)) return;
             if (!IsTopLevelWidget(obj, widgetClass)) return;
             auto tree = PropObject(obj, "WidgetTree");
-            if (!tree) return;
-            // Discovery also lists (and dumps) screens we do not classify, so a
-            // layer that is still on the monitor edge can be identified.
-            if (g_cfg.discover) {
-                static std::set<std::string> seen;
-                if (seen.insert(Name(obj->cls)).second) Log("menu: top-level %s menu=%d", Name(obj->cls).c_str(), lastMenu ? 1 : 0);
-                if (g_dumpedTrees.emplace(tree, true).second) DumpMenuTree(obj);
-            }
-            if (!lastMenu || g_screens.find(tree) != g_screens.end()) return;
+            if (!tree || g_screens.find(tree) != g_screens.end()) return;
             auto root = PropObject(tree, "RootWidget");
             if (!root) return;
             BuildScreen(tree, root, Name(obj->cls));
+            if (g_cfg.discover && g_dumpedTrees.emplace(tree, true).second) DumpMenuTree(obj);
         });
     }
 
